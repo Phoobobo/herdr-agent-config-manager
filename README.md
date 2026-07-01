@@ -52,10 +52,22 @@ herdr plugin pane open --plugin com.herdr.agent-config-manager --entrypoint cons
 Or run the CLI directly for scripting:
 
 ```bash
-python3 scripts/cli.py detect            # human summary
-python3 scripts/cli.py detect --json     # full machine-readable report
-python3 scripts/cli.py detect --skills   # list every skill by agent
+python3 scripts/cli.py detect               # human summary
+python3 scripts/cli.py detect --json        # full machine-readable report
+python3 scripts/cli.py detect --skills      # list every skill by agent
+
+python3 scripts/cli.py organize --dry-run   # preview the organize plan
+python3 scripts/cli.py organize --apply     # symlink scattered skills into store
+python3 scripts/cli.py organize --apply --on-conflict rename   # keep both copies
+
+python3 scripts/cli.py add <skill-dir> --agents .claude,.codex --apply
+python3 scripts/cli.py fanout <name> --agents all --apply
+python3 scripts/cli.py delete <name> --agents .codex --apply
+python3 scripts/cli.py delete <name> --agents all --remove-store --apply
 ```
+
+The interactive **console** (`console.py`) wraps all of the above in a
+menu-driven pane and confirms before every mutation.
 
 ## How "organize" works
 
