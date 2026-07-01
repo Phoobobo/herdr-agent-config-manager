@@ -1,0 +1,40 @@
+id = "com.herdr.agent-config-manager"
+name = "Agent Config Manager"
+version = "0.1.0"
+min_herdr_version = "0.7.0"
+description = "Detect and centrally manage skills, MCP, plugins, and hooks scattered across agent config dirs (.trae, .claude, .codex, ...)"
+platforms = ["linux", "macos"]
+
+# --------------------------------------------------------------------------- #
+# One-shot actions (global context). Output is captured in the plugin log and
+# shown in an overlay when invoked from the command palette.
+# --------------------------------------------------------------------------- #
+
+[[actions]]
+id = "detect"
+title = "Detect agent config (skills/mcp/plugins/hooks)"
+contexts = ["global"]
+command = ["python3", "scripts/cli.py", "detect"]
+
+[[actions]]
+id = "organize-plan"
+title = "Organize skills: preview (dry-run)"
+contexts = ["global"]
+command = ["python3", "scripts/cli.py", "organize", "--dry-run"]
+
+[[actions]]
+id = "organize-apply"
+title = "Organize skills: symlink scattered skills into ~/.agents"
+contexts = ["global"]
+command = ["python3", "scripts/cli.py", "organize", "--apply"]
+
+# --------------------------------------------------------------------------- #
+# Interactive management console. Opens a real pane running a menu-driven TUI
+# for detect / organize / add / delete.
+# --------------------------------------------------------------------------- #
+
+[[panes]]
+id = "console"
+title = "Agent Config Manager"
+placement = "overlay"
+command = ["python3", "scripts/console.py"]
