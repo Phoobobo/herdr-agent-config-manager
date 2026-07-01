@@ -13,9 +13,11 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 import agentcfg as acm
 import organize as org
+import manage as mng
 
 
 def _fmt_count(n: int) -> str:
@@ -129,6 +131,86 @@ def cmd_organize(args: argparse.Namespace) -> int:
     return 0
 
 
+def _resolve_agents(arg: str | None) -> list[str]:
+    if not arg or arg == "all":
+        return [a for a in acm.KNOWN_AGENT_DIRS if (acm.home() / a).is_dir()]
+    return [a if a.startswith(".") else f".{a}" for a in arg.split(",")]
+
+
+def _print_manage_plan(plan: list, title: str, apply_mode: bool) -> None:
+    mode = "APPLY" if apply_mode else "DRY-RUN"
+    print(f"{title}  [{mode}]  store: {acm.skills_store()}\n")
+    for i in plan:
+        loc = f"{i.agent}/" if i.agent else ""
+        print(f"  [{i.verb:<12}] {loc}{i.name}  {i.note}")
+
+
+def cmd_add(args: argparse.Namespace) -> int:
+    source = Path(args.source).expanduser().resolve()
+    agents = _resolve_agents(args.agents)
+    plan = mng.plan_add(source, agents, name=args.name)
+    if args.json:
+        out = {"plan": mng.plan_to_dict(plan)}
+        if args.apply:
+            out["result"] = mng.apply(plan, source=source)
+        json.dump(out, sys.stdout, indent=2, ensure_ascii=False)
+        sys.stdout.write("\n")
+        return 0
+    _print_manage_plan(plan, f"Add skill from {source}", args.apply)
+    if args.apply:
+        res = mng.apply(plan, source=source)
+        print(f"\nDone: {res['done']}")
+        if res["errors"]:
+            for e in res["errors"]:
+                print(f"  error {e['name']}: {e['error']}")
+            return 1
+    else:
+        print("\nDry-run only. Re-run with --apply to make changes.")
+    return 0
+
+
+def cmd_fanout(args: argparse.Namespace) -> int:
+    agents = _resolve_agents(args.agents)
+    plan = mng.plan_fanout(args.name, agents)
+    if args.json:
+        out = {"plan": mng.plan_to_dict(plan)}
+        if args.apply:
+            out["result"] = mng.apply(plan)
+        json.dump(out, sys.stdout, indent=2, ensure_ascii=False)
+        sys.stdout.write("\n")
+        return 0
+    _print_manage_plan(plan, f"Fan out '{args.name}'", args.apply)
+    if args.apply:
+        res = mng.apply(plan)
+        print(f"\nDone: {res['done']}")
+        if res["errors"]:
+            return 1
+    else:
+        print("\nDry-run only. Re-run with --apply to make changes.")
+    return 0
+
+
+def cmd_delete(args: argparse.Namespace) -> int:
+    agents = _resolve_agents(args.agents)
+    plan = mng.plan_delete(args.name, agents, remove_store=args.remove_store)
+    if args.json:
+        out = {"plan": mng.plan_to_dict(plan)}
+        if args.apply:
+            out["result"] = mng.apply(plan)
+        json.dump(out, sys.stdout, indent=2, ensure_ascii=False)
+        sys.stdout.write("\n")
+        return 0
+    _print_manage_plan(plan, f"Delete '{args.name}'", args.apply)
+    if args.apply:
+        res = mng.apply(plan)
+        print(f"\nDone: {res['done']}")
+        if res["errors"]:
+            return 1
+    else:
+        print("\nDry-run only. Re-run with --apply to make changes.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agentcfg-cli", description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -154,6 +236,33 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_org.add_argument("--json", action="store_true", help="Emit JSON plan/result")
     p_org.set_defaults(func=cmd_organize)
+
+    p_add = sub.add_parser("add", help="Add a skill to the store and link agents")
+    p_add.add_argument("source", help="Path to a skill directory (contains SKILL.md)")
+    p_add.add_argument("--name", help="Store name (default: source dir name)")
+    p_add.add_argument(
+        "--agents", help="Comma-separated agents or 'all' (default: all present)"
+    )
+    p_add.add_argument("--apply", action="store_true", help="Make changes")
+    p_add.add_argument("--json", action="store_true", help="Emit JSON")
+    p_add.set_defaults(func=cmd_add)
+
+    p_fan = sub.add_parser("fanout", help="Link an existing store skill to agents")
+    p_fan.add_argument("name", help="Skill name already in the store")
+    p_fan.add_argument("--agents", help="Comma-separated agents or 'all'")
+    p_fan.add_argument("--apply", action="store_true", help="Make changes")
+    p_fan.add_argument("--json", action="store_true", help="Emit JSON")
+    p_fan.set_defaults(func=cmd_fanout)
+
+    p_del = sub.add_parser("delete", help="Remove a skill's links from agents")
+    p_del.add_argument("name", help="Skill name")
+    p_del.add_argument("--agents", help="Comma-separated agents or 'all'")
+    p_del.add_argument(
+        "--remove-store", action="store_true", help="Also delete the store copy"
+    )
+    p_del.add_argument("--apply", action="store_true", help="Make changes")
+    p_del.add_argument("--json", action="store_true", help="Emit JSON")
+    p_del.set_defaults(func=cmd_delete)
 
     args = parser.parse_args(argv)
     return args.func(args)

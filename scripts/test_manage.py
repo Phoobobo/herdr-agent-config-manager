@@ -1,0 +1,116 @@
+"""Tests for add / fanout / delete management against a synthetic HOME."""
+
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+import agentcfg as acm
+import manage as mng
+
+
+def _write_skill(root: Path, name: str, body: str = "hi") -> Path:
+    d = root / name
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "SKILL.md").write_text(
+        f"---\nname: {name}\ndescription: {name}\n---\n{body}\n", encoding="utf-8"
+    )
+    return d
+
+
+class ManageTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name)
+        self.mount = self.home / ".agents"
+        os.environ["HERDR_ACM_HOME"] = str(self.home)
+        os.environ["HERDR_ACM_MOUNT"] = str(self.mount)
+        # Make two agent dirs exist so 'all' resolves to them.
+        (self.home / ".claude" / "skills").mkdir(parents=True)
+        (self.home / ".codex" / "skills").mkdir(parents=True)
+
+    def tearDown(self) -> None:
+        os.environ.pop("HERDR_ACM_HOME", None)
+        os.environ.pop("HERDR_ACM_MOUNT", None)
+        self.tmp.cleanup()
+
+    def test_add_copies_to_store_and_links(self) -> None:
+        source = _write_skill(self.home / "external", "newskill", body="X")
+        plan = mng.plan_add(source, [".claude", ".codex"])
+        verbs = sorted(i.verb for i in plan)
+        self.assertEqual(verbs, ["link", "link", "store-copy"])
+
+        res = mng.apply(plan, source=source)
+        self.assertEqual(res["errors"], [])
+        store_copy = self.mount / "skills" / "newskill"
+        self.assertTrue(store_copy.is_dir())
+        for agent in (".claude", ".codex"):
+            link = self.home / agent / "skills" / "newskill"
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(link.resolve(), store_copy.resolve())
+
+    def test_add_without_skill_md_errors(self) -> None:
+        bad = self.home / "notaskill"
+        bad.mkdir()
+        plan = mng.plan_add(bad, [".claude"])
+        self.assertEqual(plan[0].verb, "error")
+
+    def test_fanout_links_missing_agents(self) -> None:
+        _write_skill(self.mount / "skills", "shared", body="Y")
+        # pre-link .claude only
+        os.symlink(
+            self.mount / "skills" / "shared",
+            self.home / ".claude" / "skills" / "shared",
+        )
+        plan = mng.plan_fanout("shared", [".claude", ".codex"])
+        by_agent = {i.agent: i.verb for i in plan}
+        self.assertEqual(by_agent[".claude"], "skip")
+        self.assertEqual(by_agent[".codex"], "link")
+        mng.apply(plan)
+        self.assertTrue(
+            (self.home / ".codex" / "skills" / "shared").is_symlink()
+        )
+
+    def test_delete_removes_only_our_links(self) -> None:
+        _write_skill(self.mount / "skills", "gone", body="Z")
+        os.symlink(
+            self.mount / "skills" / "gone",
+            self.home / ".claude" / "skills" / "gone",
+        )
+        # .codex has a REAL dir of the same name — must not be deleted.
+        real = _write_skill(self.home / ".codex" / "skills", "gone", body="REAL")
+
+        plan = mng.plan_delete("gone", [".claude", ".codex"])
+        by_agent = {i.agent: i.verb for i in plan}
+        self.assertEqual(by_agent[".claude"], "unlink")
+        self.assertEqual(by_agent[".codex"], "skip")
+
+        mng.apply(plan)
+        self.assertFalse(
+            (self.home / ".claude" / "skills" / "gone").exists()
+        )
+        # Real dir preserved.
+        self.assertTrue(real.is_dir())
+        self.assertIn("REAL", (real / "SKILL.md").read_text())
+        # Store copy still there (remove_store defaulted False).
+        self.assertTrue((self.mount / "skills" / "gone").is_dir())
+
+    def test_delete_with_remove_store(self) -> None:
+        _write_skill(self.mount / "skills", "purge", body="Z")
+        os.symlink(
+            self.mount / "skills" / "purge",
+            self.home / ".claude" / "skills" / "purge",
+        )
+        plan = mng.plan_delete("purge", [".claude"], remove_store=True)
+        self.assertIn("store-remove", [i.verb for i in plan])
+        mng.apply(plan)
+        self.assertFalse((self.mount / "skills" / "purge").exists())
+        self.assertFalse(
+            (self.home / ".claude" / "skills" / "purge").exists()
+        )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
