@@ -46,6 +46,18 @@ def home() -> Path:
     return Path(os.environ.get("HERDR_ACM_HOME", os.path.expanduser("~")))
 
 
+def mount_dir(base: Path | None = None) -> Path:
+    """Canonical central store for organized skills (default ~/.agents)."""
+    override = os.environ.get("HERDR_ACM_MOUNT")
+    if override:
+        return Path(override)
+    return (base or home()) / DEFAULT_MOUNT_DIR
+
+
+def skills_store(base: Path | None = None) -> Path:
+    return mount_dir(base) / "skills"
+
+
 # --------------------------------------------------------------------------- #
 # Data model
 # --------------------------------------------------------------------------- #
@@ -60,6 +72,7 @@ class Skill:
     description: str = ""
     is_symlink: bool = False
     link_target: str = ""  # resolved target when is_symlink
+    builtin: bool = False  # lives in an agent-managed builtin root; do not move
 
 
 @dataclass
@@ -151,19 +164,22 @@ def _skill_description(manifest: Path) -> str:
 # --------------------------------------------------------------------------- #
 
 
-# Per-agent extra skill roots beyond the default "skills/".
-_EXTRA_SKILL_ROOTS: dict[str, tuple[str, ...]] = {
-    ".trae": ("builtin",),
-    ".trae-cn": ("builtin_skills",),
-    ".cursor": ("skills-cursor",),
+# Per-agent extra skill roots beyond the default "skills/", each tagged with
+# whether it is an agent-managed *builtin* root. Builtin skills are detected but
+# never moved/organized, since the owning tool manages their lifecycle.
+_EXTRA_SKILL_ROOTS: dict[str, tuple[tuple[str, bool], ...]] = {
+    ".trae": (("builtin", True),),
+    ".trae-cn": (("builtin_skills", True),),
+    ".cursor": (("skills-cursor", False),),
 }
 
 
-def _skill_roots(agent_root: Path, agent: str) -> list[Path]:
-    roots = [agent_root / "skills"]
-    for extra in _EXTRA_SKILL_ROOTS.get(agent, ()):  # noqa: PLR2004
-        roots.append(agent_root / extra)
-    return [r for r in roots if r.is_dir()]
+def _skill_roots(agent_root: Path, agent: str) -> list[tuple[Path, bool]]:
+    """Return (root_dir, is_builtin) pairs that exist for this agent."""
+    roots: list[tuple[Path, bool]] = [(agent_root / "skills", False)]
+    for name, builtin in _EXTRA_SKILL_ROOTS.get(agent, ()):
+        roots.append((agent_root / name, builtin))
+    return [(r, b) for r, b in roots if r.is_dir()]
 
 
 # How deep below a skills root we look for namespaced skills such as
@@ -172,7 +188,7 @@ _MAX_SKILL_DEPTH = 4
 
 
 def _walk_skills(
-    directory: Path, agent: str, seen: set[str], depth: int
+    directory: Path, agent: str, seen: set[str], depth: int, builtin: bool
 ) -> list[Skill]:
     """Find skills under `directory`.
 
@@ -216,19 +232,20 @@ def _walk_skills(
                     description=_skill_description(manifest),
                     is_symlink=is_link,
                     link_target=target,
+                    builtin=builtin,
                 )
             )
         elif depth < _MAX_SKILL_DEPTH:
             # Namespaced container (e.g. ".system/") — recurse one level deeper.
-            out.extend(_walk_skills(entry, agent, seen, depth + 1))
+            out.extend(_walk_skills(entry, agent, seen, depth + 1, builtin))
     return out
 
 
 def detect_skills(agent_root: Path, agent: str) -> list[Skill]:
     skills: list[Skill] = []
     seen: set[str] = set()
-    for root in _skill_roots(agent_root, agent):
-        skills.extend(_walk_skills(root, agent, seen, depth=0))
+    for root, builtin in _skill_roots(agent_root, agent):
+        skills.extend(_walk_skills(root, agent, seen, depth=0, builtin=builtin))
     return skills
 
 
