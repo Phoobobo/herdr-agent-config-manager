@@ -13,8 +13,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import agentcfg as acm
-import organize as org
+from agentcfg import inventory as acm
+from agentcfg import organize as org
 
 
 def _write_skill(root: Path, name: str, body: str = "hello") -> Path:

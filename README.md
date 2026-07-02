@@ -1,8 +1,12 @@
-# Herdr Agent Config Manager
+# Agent Config Manager
 
-A standalone [Herdr](https://herdr.dev) plugin that **detects** and **centrally
-manages** the skills, MCP servers, plugins, and hooks scattered across your
-per-agent config directories.
+A hybrid tool:
+
+1. a standalone CLI, `agentcfg`
+2. a thin [Herdr](https://herdr.dev) plugin wrapper over that same CLI
+
+It **detects** and **centrally manages** the skills, MCP servers, plugins, and
+hooks scattered across your per-agent config directories.
 
 Most coding agents keep their own config dir (`~/.claude`, `~/.codex`,
 `~/.cursor`, `~/.trae`, …), each with its own `skills/`, `plugins/`, and hooks.
@@ -25,20 +29,72 @@ Detected agent dirs: `.trae .claude .codex .pi .omp .hermes .aiden .cursor
 
 ## Requirements
 
-- Herdr >= 0.7.0
 - Python 3.11+ (uses stdlib `tomllib`; no third-party dependencies)
+- Herdr >= 0.7.0, only if you want the plugin install path
 
 ## Install
 
-```bash
-# from GitHub once published
-herdr plugin install <owner>/herdr-agent-config-manager
+### Option 1: Standalone CLI
 
-# local development
+Install as a Python application:
+
+```bash
+pipx install /path/to/herdr-agent-config-manager
+```
+
+Or in a virtualenv / editable dev install:
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e /path/to/herdr-agent-config-manager
+```
+
+Or without `pip`, link the bundled launcher:
+
+```bash
+cd /path/to/herdr-agent-config-manager
+./install.sh
+```
+
+### Option 2: Herdr Plugin
+
+From GitHub once published:
+
+```bash
+herdr plugin install <owner>/herdr-agent-config-manager
+```
+
+Local development:
+
+```bash
 herdr plugin link /path/to/herdr-agent-config-manager
 ```
 
 ## Usage
+
+### Standalone CLI
+
+```bash
+agentcfg detect
+agentcfg detect --json
+agentcfg organize --dry-run
+agentcfg organize --apply
+agentcfg add <skill-dir> --agents .claude,.codex --apply
+agentcfg fanout <name> --agents all --apply
+agentcfg delete <name> --agents .codex --apply
+agentcfg console
+```
+
+You can also run the same entrypoint in-place:
+
+```bash
+python3 -m agentcfg detect
+python3 -m agentcfg console
+./bin/agentcfg detect
+```
+
+### Herdr Plugin
 
 From Herdr's command palette, or directly:
 
@@ -49,25 +105,7 @@ herdr plugin action invoke com.herdr.agent-config-manager.organize-apply  # appl
 herdr plugin pane open --plugin com.herdr.agent-config-manager --entrypoint console
 ```
 
-Or run the CLI directly for scripting:
-
-```bash
-python3 scripts/cli.py detect               # human summary
-python3 scripts/cli.py detect --json        # full machine-readable report
-python3 scripts/cli.py detect --skills      # list every skill by agent
-
-python3 scripts/cli.py organize --dry-run   # preview the organize plan
-python3 scripts/cli.py organize --apply     # symlink scattered skills into store
-python3 scripts/cli.py organize --apply --on-conflict rename   # keep both copies
-
-python3 scripts/cli.py add <skill-dir> --agents .claude,.codex --apply
-python3 scripts/cli.py fanout <name> --agents all --apply
-python3 scripts/cli.py delete <name> --agents .codex --apply
-python3 scripts/cli.py delete <name> --agents all --remove-store --apply
-```
-
-The interactive **console** (`console.py`) wraps all of the above in a
-menu-driven pane and confirms before every mutation.
+The interactive `agentcfg console` uses the same menu-driven UI in both modes.
 
 ## How "organize" works
 

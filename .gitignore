@@ -5,3 +5,6 @@ tmp/
 __pycache__/
 *.pyc
 .local/
+.venv/
+.venv-test/
+*.egg-info/

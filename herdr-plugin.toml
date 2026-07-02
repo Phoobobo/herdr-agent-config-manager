@@ -14,19 +14,19 @@ platforms = ["linux", "macos"]
 id = "detect"
 title = "Detect agent config (skills/mcp/plugins/hooks)"
 contexts = ["global"]
-command = ["python3", "scripts/cli.py", "detect"]
+command = ["python3", "-m", "agentcfg", "detect"]
 
 [[actions]]
 id = "organize-plan"
 title = "Organize skills: preview (dry-run)"
 contexts = ["global"]
-command = ["python3", "scripts/cli.py", "organize", "--dry-run"]
+command = ["python3", "-m", "agentcfg", "organize", "--dry-run"]
 
 [[actions]]
 id = "organize-apply"
 title = "Organize skills: symlink scattered skills into ~/.agents"
 contexts = ["global"]
-command = ["python3", "scripts/cli.py", "organize", "--apply"]
+command = ["python3", "-m", "agentcfg", "organize", "--apply"]
 
 # --------------------------------------------------------------------------- #
 # Interactive management console. Opens a real pane running a menu-driven TUI
@@ -37,4 +37,4 @@ command = ["python3", "scripts/cli.py", "organize", "--apply"]
 id = "console"
 title = "Agent Config Manager"
 placement = "overlay"
-command = ["python3", "scripts/console.py"]
+command = ["python3", "-m", "agentcfg", "console"]

@@ -1,15 +1,40 @@
-# Design: Herdr Agent Config Manager plugin
+# Design: Agent Config Manager
 
 ## Goal
 
-A standalone Herdr plugin that **detects** and **centrally manages** the
-skills / MCP servers / plugins / hooks that are scattered across per-agent
-config directories under `$HOME`. "Organize" primarily means: symlink
-scattered skill directories into one canonical store so every agent shares the
-same skill set.
+A hybrid tool:
+
+1. a standalone CLI package, `agentcfg`
+2. a thin Herdr plugin wrapper that reuses that same CLI
+
+It **detects** and **centrally manages** the skills / MCP servers / plugins /
+hooks that are scattered across per-agent config directories under `$HOME`.
+"Organize" primarily means: symlink scattered skill directories into one
+canonical store so every agent shares the same skill set.
 
 Target agent dirs (first release):
 `.trae .claude .codex .pi .omp .hermes .aiden .cursor .osadk .openclaw .trae-cn`
+
+## Hybrid shape
+
+The core logic is deliberately Herdr-agnostic:
+
+- `agentcfg.inventory` scans local agent config directories
+- `agentcfg.organize` plans and applies skill centralization
+- `agentcfg.manage` handles add / delete / fanout
+- `agentcfg.cli` is the standalone command entrypoint
+- `agentcfg.console` is the interactive menu UI used in both modes
+
+The Herdr plugin is intentionally thin. It contributes only:
+
+- packaging for Herdr's plugin marketplace and install flow
+- action and pane registration in `herdr-plugin.toml`
+- runtime pane/workspace/agent context injected by Herdr
+
+This lets us ship two external install paths without forking behavior:
+
+1. standalone CLI install: `pipx install ...`, `pip install -e ...`, or `./install.sh`
+2. Herdr plugin install: `herdr plugin install ...` / `herdr plugin link ...`
 
 ## What Herdr gives us (plugin surface)
 
@@ -31,6 +56,10 @@ Confirmed from https://herdr.dev/docs/plugins/ and the sibling
 Toolchain: Python 3 + stdlib `tomllib` (no third-party deps), matching the
 "any argv command" model. Chosen over bash+jq because we parse TOML + JSON +
 directory layouts across many differing formats.
+
+The standalone package entrypoint is `python -m agentcfg` / `agentcfg`.
+The Herdr manifest invokes the same package entrypoint with
+`python3 -m agentcfg ...`.
 
 ## Grounded findings (live scan of this machine)
 
@@ -90,13 +119,15 @@ symlinks; detection must follow symlinks (Python `rglob` does not).
   symlinks to selected agents; delete = remove symlink(s) (and optionally the
   store copy). Both dry-runnable.
 
-## Phases / commits
+## Packaging
 
-1. `feat: scaffold plugin (manifest, detection core, detect CLI)` — DONE (this commit).
-2. `feat: add organize (dry-run + apply) for scattered skills`.
-3. `feat: add skill add/delete fan-out management`.
-4. `feat: interactive management console pane`.
-5. `docs: README + usage`, plus unit tests over a synthetic HOME fixture.
+- `pyproject.toml` exposes `agentcfg = "agentcfg.cli:main"`
+- `install.sh` provides a no-pip standalone install by symlinking
+  `bin/agentcfg` into `~/.local/bin/agentcfg`
+- `bin/agentcfg` bootstraps the repo root onto `sys.path`, so local checkout
+  usage works without a wheel install
+- `scripts/cli.py` and `scripts/console.py` remain as compatibility wrappers,
+  but all real execution paths resolve to the package modules
 
 ## Safety
 

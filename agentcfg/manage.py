@@ -19,7 +19,7 @@ from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Any, Literal
 
-import agentcfg as acm
+from . import inventory as acm
 
 ManageVerb = Literal[
     "store-copy", "link", "unlink", "store-remove", "skip", "error"

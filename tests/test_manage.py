@@ -7,8 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import agentcfg as acm
-import manage as mng
+from agentcfg import manage as mng
 
 
 def _write_skill(root: Path, name: str, body: str = "hi") -> Path:

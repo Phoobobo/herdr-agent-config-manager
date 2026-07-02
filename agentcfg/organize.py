@@ -22,7 +22,7 @@ from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Any, Literal
 
-import agentcfg as acm
+from . import inventory as acm
 
 Verb = Literal["move-link", "link", "already-linked", "conflict", "skip-builtin"]
 ConflictPolicy = Literal["skip", "keep-store", "rename"]
