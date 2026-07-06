@@ -38,3 +38,9 @@ id = "console"
 title = "Agent Config Manager"
 placement = "overlay"
 command = ["python3", "-m", "agentcfg", "console"]
+
+[[panes]]
+id = "skills"
+title = "Skill Manager"
+placement = "overlay"
+command = ["python3", "-m", "agentcfg", "console", "--skills"]

@@ -210,10 +210,9 @@ def cmd_delete(args: argparse.Namespace) -> int:
 
 
 def cmd_console(args: argparse.Namespace) -> int:
-    del args
     from .console import main as console_main
 
-    return console_main()
+    return console_main(start_skills=args.skills)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -270,6 +269,11 @@ def main(argv: list[str] | None = None) -> int:
     p_del.set_defaults(func=cmd_delete)
 
     p_console = sub.add_parser("console", help="Open the interactive management console")
+    p_console.add_argument(
+        "--skills",
+        action="store_true",
+        help="Open directly into the interactive skills browser",
+    )
     p_console.set_defaults(func=cmd_console)
 
     args = parser.parse_args(argv)

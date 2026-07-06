@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 from agentcfg import manage as mng
+from agentcfg import console
 
 
 def _write_skill(root: Path, name: str, body: str = "hi") -> Path:
@@ -109,6 +110,29 @@ class ManageTest(unittest.TestCase):
         self.assertFalse(
             (self.home / ".claude" / "skills" / "purge").exists()
         )
+
+    def test_edit_selection_with_agent_store_links_everything(self) -> None:
+        _write_skill(self.home / ".claude" / "skills", "editme", body="SRC")
+        msg = console._save_skill_harness_selection(
+            "editme", {".agent", ".claude", ".codex"}
+        )
+        self.assertIn("installed", msg)
+        store = self.mount / "skills" / "editme"
+        self.assertTrue(store.is_dir())
+        for agent in (".claude", ".codex"):
+            path = self.home / agent / "skills" / "editme"
+            self.assertTrue(path.is_symlink())
+            self.assertEqual(path.resolve(), store.resolve())
+
+    def test_edit_selection_without_agent_links_to_existing_harness(self) -> None:
+        source = _write_skill(self.home / ".claude" / "skills", "peer", body="SRC")
+        msg = console._save_skill_harness_selection("peer", {".claude", ".codex"})
+        self.assertIn("linked selected", msg)
+        self.assertTrue(source.is_dir())
+        codex = self.home / ".codex" / "skills" / "peer"
+        self.assertTrue(codex.is_symlink())
+        self.assertEqual(codex.resolve(), source.resolve())
+        self.assertFalse((self.mount / "skills" / "peer").exists())
 
 
 if __name__ == "__main__":

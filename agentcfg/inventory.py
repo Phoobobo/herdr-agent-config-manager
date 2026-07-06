@@ -136,8 +136,34 @@ def _read_toml(path: Path) -> dict[str, Any] | None:
 
 
 _FRONTMATTER_DESC = re.compile(
-    r"^description:\s*(?P<v>.+?)\s*$", re.IGNORECASE | re.MULTILINE
+    r"^description:\s*(?P<v>.*?)\s*$", re.IGNORECASE | re.MULTILINE
 )
+
+
+def _extract_description_from_block(block: str) -> str:
+    """Pull `description:` from YAML-ish frontmatter, including folded blocks."""
+    lines = block.splitlines()
+    for idx, line in enumerate(lines):
+        if not re.match(r"^description\s*:", line, re.IGNORECASE):
+            continue
+        _, raw = line.split(":", 1)
+        val = raw.strip()
+        if val in (">", ">-", ">+", "|", "|-", "|+"):
+            parts: list[str] = []
+            for nxt in lines[idx + 1:]:
+                if (
+                    nxt
+                    and not nxt[0].isspace()
+                    and re.match(r"^[A-Za-z0-9_-]+\s*:", nxt)
+                ):
+                    break
+                if nxt.strip():
+                    parts.append(nxt.strip())
+            sep = "\n" if val.startswith("|") else " "
+            return sep.join(parts).strip().strip("\"'")
+        return val.strip().strip("\"'")
+    m = _FRONTMATTER_DESC.search(block)
+    return m.group("v").strip().strip("\"'") if m else ""
 
 
 def _skill_description(manifest: Path) -> str:
@@ -152,11 +178,7 @@ def _skill_description(manifest: Path) -> str:
         block = text[:end] if end != -1 else text[:2000]
     else:
         block = text[:2000]
-    m = _FRONTMATTER_DESC.search(block)
-    if not m:
-        return ""
-    val = m.group("v").strip().strip("\"'")
-    return val[:200]
+    return _extract_description_from_block(block)[:2000]
 
 
 # --------------------------------------------------------------------------- #

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+LABEL="Skill Manager"
+json="$(herdr workspace create --cwd "$ROOT" --label "$LABEL" --focus)"
+pane_id="$(printf '%s' "$json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["root_pane"]["pane_id"])')"
+workspace_id="$(printf '%s' "$json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["workspace"]["workspace_id"])')"
+
+CMD="cd '$ROOT' && python3 -m agentcfg console --skills; herdr workspace close '$workspace_id' || herdr pane close '$pane_id'"
+herdr pane run "$pane_id" "$CMD"

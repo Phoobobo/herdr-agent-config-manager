@@ -66,6 +66,17 @@ class OrganizeFixtureTest(unittest.TestCase):
         self.assertIn("gamma", names)
         self.assertTrue(names["gamma"].builtin)
 
+    def test_folded_frontmatter_description(self) -> None:
+        d = self.home / ".codex" / "skills" / "folded"
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text(
+            "---\nname: folded\ndescription: >-\n"
+            "  first line\n  second line\nlicense: MIT\n---\n",
+            encoding="utf-8",
+        )
+        report = acm.scan_agent(".codex", base=self.home)
+        self.assertEqual(report.skills[0].description, "first line second line")
+
     # --- organize: move-link ------------------------------------------------ #
 
     def test_organize_moves_scattered_and_links(self) -> None:

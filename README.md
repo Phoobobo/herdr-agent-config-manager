@@ -22,6 +22,8 @@ This plugin scans all of them, shows you one unified inventory, and can
   turning per-agent copies into shared links. Always dry-run first.
 - ➕➖ **Manage** — add a skill and fan it out to selected agents, or remove
   skill links.
+- 👀 **Skill browser** — preview skill descriptions and locations, search/filter,
+  mark multiple skills, and delete safely from one interactive flow.
 - 🖥️ **Console pane** — an interactive, menu-driven pane for all of the above.
 
 Detected agent dirs: `.trae .claude .codex .pi .omp .hermes .aiden .cursor
@@ -106,6 +108,13 @@ herdr plugin pane open --plugin com.herdr.agent-config-manager --entrypoint cons
 ```
 
 The interactive `agentcfg console` uses the same menu-driven UI in both modes.
+Its **Skills** browser opens a two-pane TUI: use ↑/↓ to move through skills,
+read the selected skill description on the right, press Space to select/unselect,
+and press `d` or `x` to remove the selected skills (or the current skill if none
+are selected). `/` filters, `a` selects filtered results, `u` clears selection,
+and `r` refreshes. By default, deletion unlinks agent symlinks only; real skill
+directories are skipped, and canonical store removal requires explicit
+confirmation. To open the browser directly, run `agentcfg console --skills`.
 
 ## How "organize" works
 
