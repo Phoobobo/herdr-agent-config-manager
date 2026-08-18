@@ -21,9 +21,9 @@ The core logic is deliberately Herdr-agnostic:
 
 - `agentcfg.inventory` scans local agent config directories
 - `agentcfg.organize` plans and applies skill centralization
-- `agentcfg.manage` handles add / delete / fanout
+- `agentcfg.manage` handles add / update / delete / fanout
 - `agentcfg.cli` is the standalone command entrypoint
-- `agentcfg.console` is the interactive menu UI used in both modes
+- `agentcfg.console` implements the unified two-pane TUI opened by bare `agentcfg`
 
 The Herdr plugin is intentionally thin. It contributes only:
 
@@ -51,7 +51,9 @@ Confirmed from https://herdr.dev/docs/plugins/ and the sibling
 - Runtime env injected: `HERDR_BIN_PATH`, `HERDR_PLUGIN_ROOT`,
   `HERDR_PLUGIN_CONFIG_DIR`, `HERDR_PLUGIN_STATE_DIR`, `HERDR_PLUGIN_CONTEXT_JSON`,
   `HERDR_ENV=1`, etc. Plugins call back into Herdr via `HERDR_BIN_PATH`.
-- Interactive UI = open a **pane** that runs our own TUI process.
+- Interactive UI = open a **pane** that runs bare `agentcfg`, the same entrypoint
+  used outside Herdr. All operations remain independently available as CLI
+  subcommands for agents and automation.
 
 Toolchain: Python 3 + stdlib `tomllib` (no third-party deps), matching the
 "any argv command" model. Chosen over bash+jq because we parse TOML + JSON +
@@ -115,9 +117,10 @@ symlinks; detection must follow symlinks (Python `rglob` does not).
   only mutate on `--apply`. Never touch symlinks that already point into the
   store. Back up nothing destructive: moves are reversible; conflicts are never
   overwritten.
-- **Add / delete** (management): add = create a skill in the store + fan-out
-  symlinks to selected agents; delete = remove symlink(s) (and optionally the
-  store copy). Both dry-runnable.
+- **Add / update / delete** (management): add = create a skill in the store +
+  fan-out symlinks to selected agents; update delegates to `npx skills update`
+  to preserve its lock/source semantics; delete = remove symlink(s) (and
+  optionally the store copy). Add and delete are dry-runnable.
 
 ## Packaging
 

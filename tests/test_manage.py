@@ -6,6 +6,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from agentcfg import manage as mng
 from agentcfg import console
@@ -110,6 +111,31 @@ class ManageTest(unittest.TestCase):
         self.assertFalse(
             (self.home / ".claude" / "skills" / "purge").exists()
         )
+
+    @mock.patch("agentcfg.manage.subprocess.run")
+    @mock.patch("agentcfg.manage.shutil.which", return_value="/usr/bin/npx")
+    def test_update_delegates_to_npx_skills_update(
+        self, _which: mock.Mock, run: mock.Mock
+    ) -> None:
+        run.return_value.returncode = 0
+
+        code = mng.run_update(
+            ["alpha", "beta"], global_only=True, yes=True
+        )
+
+        self.assertEqual(code, 0)
+        run.assert_called_once_with(
+            [
+                "/usr/bin/npx", "skills", "update", "alpha", "beta",
+                "--global", "--yes",
+            ],
+            check=False,
+        )
+
+    @mock.patch("agentcfg.manage.shutil.which", return_value=None)
+    def test_update_requires_npx(self, _which: mock.Mock) -> None:
+        with self.assertRaisesRegex(FileNotFoundError, "npx is required"):
+            mng.run_update()
 
     def test_edit_selection_with_agent_store_links_everything(self) -> None:
         _write_skill(self.home / ".claude" / "skills", "editme", body="SRC")

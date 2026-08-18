@@ -1,0 +1,4 @@
+interface:
+  display_name: "Agent Config Manager"
+  short_description: "Manage shared agent skills from natural language"
+  default_prompt: "Use $agentcfg-manage to inspect and safely organize my agent skills."

@@ -28,19 +28,18 @@ title = "Organize skills: symlink scattered skills into ~/.agents"
 contexts = ["global"]
 command = ["python3", "-m", "agentcfg", "organize", "--apply"]
 
+[[actions]]
+id = "update-global"
+title = "Update global skills from recorded sources"
+contexts = ["global"]
+command = ["python3", "-m", "agentcfg", "update", "--global", "--yes"]
+
 # --------------------------------------------------------------------------- #
-# Interactive management console. Opens a real pane running a menu-driven TUI
-# for detect / organize / add / delete.
+# Unified interactive workspace. The same bare command is used standalone.
 # --------------------------------------------------------------------------- #
 
 [[panes]]
-id = "console"
+id = "workspace"
 title = "Agent Config Manager"
 placement = "overlay"
-command = ["python3", "-m", "agentcfg", "console"]
-
-[[panes]]
-id = "skills"
-title = "Skill Manager"
-placement = "overlay"
-command = ["python3", "-m", "agentcfg", "console", "--skills"]
+command = ["python3", "-m", "agentcfg"]

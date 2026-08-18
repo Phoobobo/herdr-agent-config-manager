@@ -1,12 +1,14 @@
-"""Manage skills in the canonical store: add, delete, and fan-out symlinks.
+"""Manage skills in the canonical store: add, update, delete, and fan-out.
 
 - add:    take a source skill directory, copy it into the store, then create
           symlinks in each selected agent's skills/ dir.
 - fanout: link an existing store skill into agents that don't have it yet.
+- update: delegate to `npx skills update` so upstream source/lock semantics are
+          preserved.
 - delete: remove a skill's symlinks from selected agents, and optionally the
           store copy itself.
 
-All operations support a dry-run plan; nothing changes unless apply=True.
+Filesystem operations support a dry-run plan; nothing changes unless apply=True.
 Only Herdr-owned symlinks are ever removed — a real (non-symlink) skill dir in
 an agent is never deleted by this tool.
 """
@@ -15,6 +17,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Any, Literal
@@ -24,6 +27,28 @@ from . import inventory as acm
 ManageVerb = Literal[
     "store-copy", "link", "unlink", "store-remove", "skip", "error"
 ]
+
+
+def run_update(
+    skills: list[str] | None = None,
+    *,
+    global_only: bool = False,
+    project_only: bool = False,
+    yes: bool = False,
+) -> int:
+    """Delegate skill updates to the upstream `npx skills update` command."""
+    npx = shutil.which("npx")
+    if npx is None:
+        raise FileNotFoundError("npx is required for skill updates")
+
+    command = [npx, "skills", "update", *(skills or [])]
+    if global_only:
+        command.append("--global")
+    if project_only:
+        command.append("--project")
+    if yes:
+        command.append("--yes")
+    return subprocess.run(command, check=False).returncode
 
 
 @dataclass

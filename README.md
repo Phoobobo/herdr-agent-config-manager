@@ -20,18 +20,20 @@ This plugin scans all of them, shows you one unified inventory, and can
   plugins, and hooks, with counts and a full JSON report.
 - 🧹 **Organize** — symlink scattered (duplicated) skills into `~/.agents`,
   turning per-agent copies into shared links. Always dry-run first.
-- ➕➖ **Manage** — add a skill and fan it out to selected agents, or remove
-  skill links.
-- 👀 **Skill browser** — preview skill descriptions and locations, search/filter,
-  mark multiple skills, and delete safely from one interactive flow.
-- 🖥️ **Console pane** — an interactive, menu-driven pane for all of the above.
+- ➕➖ **Manage** — add a skill and fan it out to selected agents, update
+  installed skills from their recorded sources, or remove skill links.
+- 🖥️ **Unified TUI** — run `agentcfg` with no subcommand to browse, add,
+  organize, fan out, update, relink, and delete from one transparent workspace.
+- 🤖 **Agent Skill** — maps natural-language requests to safe, JSON-capable CLI
+  commands in `skills/agentcfg-manage/`.
 
 Detected agent dirs: `.trae .claude .codex .pi .omp .hermes .aiden .cursor
 .osadk .openclaw .trae-cn`.
 
 ## Requirements
 
-- Python 3.11+ (uses stdlib `tomllib`; no third-party dependencies)
+- Python 3.11+ (uses stdlib `tomllib`; no third-party Python dependencies)
+- Node.js with `npx`, only for `agentcfg update`
 - Herdr >= 0.7.0, only if you want the plugin install path
 
 ## Install
@@ -75,7 +77,22 @@ herdr plugin link /path/to/herdr-agent-config-manager
 
 ## Usage
 
-### Standalone CLI
+### Interactive TUI
+
+Run one command:
+
+```bash
+agentcfg
+```
+
+The bottom two rows always show the available keys. Main shortcuts: `↑/↓` move,
+`Space` select, `/` search, `i` add, `o` organize, `f` fan out, `u` update,
+`e` edit harness links, `d` delete, `?` help, and `q` quit. The interface uses
+the terminal's default background rather than painting its own.
+
+### Automation CLI
+
+Every TUI capability also has a non-interactive command:
 
 ```bash
 agentcfg detect
@@ -84,16 +101,17 @@ agentcfg organize --dry-run
 agentcfg organize --apply
 agentcfg add <skill-dir> --agents .claude,.codex --apply
 agentcfg fanout <name> --agents all --apply
+agentcfg update                         # same scope selection as npx skills update
+agentcfg update <name> --global --yes
 agentcfg delete <name> --agents .codex --apply
-agentcfg console
 ```
 
 You can also run the same entrypoint in-place:
 
 ```bash
-python3 -m agentcfg detect
-python3 -m agentcfg console
-./bin/agentcfg detect
+python3 -m agentcfg          # TUI
+python3 -m agentcfg detect   # CLI
+./bin/agentcfg               # TUI
 ```
 
 ### Herdr Plugin
@@ -104,17 +122,30 @@ From Herdr's command palette, or directly:
 herdr plugin action invoke com.herdr.agent-config-manager.detect
 herdr plugin action invoke com.herdr.agent-config-manager.organize-plan   # dry-run
 herdr plugin action invoke com.herdr.agent-config-manager.organize-apply  # applies
-herdr plugin pane open --plugin com.herdr.agent-config-manager --entrypoint console
+herdr plugin action invoke com.herdr.agent-config-manager.update-global
+herdr plugin pane open --plugin com.herdr.agent-config-manager --entrypoint workspace
 ```
 
-The interactive `agentcfg console` uses the same menu-driven UI in both modes.
-Its **Skills** browser opens a two-pane TUI: use ↑/↓ to move through skills,
-read the selected skill description on the right, press Space to select/unselect,
-and press `d` or `x` to remove the selected skills (or the current skill if none
-are selected). `/` filters, `a` selects filtered results, `u` clears selection,
-and `r` refreshes. By default, deletion unlinks agent symlinks only; real skill
-directories are skipped, and canonical store removal requires explicit
-confirmation. To open the browser directly, run `agentcfg console --skills`.
+Deletion unlinks managed agent symlinks only by default; real skill directories
+are skipped, and canonical store removal requires explicit confirmation.
+
+`agentcfg update [skills...]` delegates to `npx skills update` and supports the
+same `--global`, `--project`, and `--yes` options (plus the `upgrade` alias).
+This preserves the upstream lock-file, source tracking, filtering, and update
+behavior instead of maintaining a second implementation.
+
+## Agent Skill
+
+Install or link `skills/agentcfg-manage/` into your agent's skill directory. It
+instructs agents to use JSON plans, preview filesystem mutations before
+`--apply`, and reserve bare `agentcfg` for human TUI sessions.
+
+## OpenTUI decision
+
+The current release deliberately stays on Python `curses`; see
+[`docs/RESEARCH-OPENTUI.md`](docs/RESEARCH-OPENTUI.md). OpenTUI is promising for
+a future optional frontend, but its current Bun/native or exact Node.js 26.4.0
+runtime requirements do not fit the lightweight Python installation model.
 
 ## How "organize" works
 
@@ -132,8 +163,8 @@ is reported as a conflict and left untouched (never overwritten).
 ## Safety
 
 - Detection is read-only.
-- All mutations are gated behind `--apply`; the default is a dry-run that prints
-  the exact plan.
+- Filesystem CLI mutations are gated behind `--apply`; the TUI shows the plan
+  and asks for confirmation. Upstream `update` confirms its target separately.
 - Overrides for testing: `HERDR_ACM_HOME` (scan root) and `HERDR_ACM_MOUNT`
   (canonical store) let you run against a throwaway fixture without touching real
   config.

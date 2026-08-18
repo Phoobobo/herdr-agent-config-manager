@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Interactive console for the herdr agent-config-manager plugin.
+"""Unified transparent-background TUI for Agent Config Manager.
 
-Runs inside a Herdr pane (a real PTY). Every mutating action shows a dry-run
-plan first and asks for confirmation before applying. The skill browser uses
-stdlib curses for arrow-key navigation and falls back to line mode if needed.
+Runs in a terminal or Herdr pane. Filesystem mutations show a plan and ask for
+confirmation before applying. The workspace uses stdlib curses and falls back
+to line mode when curses is unavailable.
 """
 
 from __future__ import annotations
@@ -336,9 +336,11 @@ def _wrap_lines(text: str, width: int) -> list[str]:
 
 def _prompt_key(stdscr: "curses._CursesWindow", prompt: str) -> str:
     h, w = stdscr.getmaxyx()
-    stdscr.attron(curses.A_REVERSE)
-    stdscr.addnstr(h - 1, 0, prompt.ljust(w), w - 1)
-    stdscr.attroff(curses.A_REVERSE)
+    stdscr.move(h - 1, 0)
+    stdscr.clrtoeol()
+    stdscr.attron(curses.A_BOLD | curses.color_pair(2))
+    stdscr.addnstr(h - 1, 1, prompt, w - 2)
+    stdscr.attroff(curses.A_BOLD | curses.color_pair(2))
     stdscr.refresh()
     ch = stdscr.getch()
     if 0 <= ch < 256:
@@ -350,13 +352,16 @@ def _prompt_text(stdscr: "curses._CursesWindow", prompt: str, initial: str = "")
     curses.echo()
     curses.curs_set(1)
     h, w = stdscr.getmaxyx()
-    stdscr.attron(curses.A_REVERSE)
-    stdscr.addnstr(h - 1, 0, (prompt + initial).ljust(w), w - 1)
-    stdscr.attroff(curses.A_REVERSE)
-    stdscr.move(h - 1, min(w - 1, len(prompt + initial)))
+    stdscr.move(h - 1, 0)
+    stdscr.clrtoeol()
+    stdscr.attron(curses.A_BOLD | curses.color_pair(2))
+    stdscr.addnstr(h - 1, 1, prompt + initial, w - 2)
+    stdscr.attroff(curses.A_BOLD | curses.color_pair(2))
+    input_x = min(w - 1, 1 + len(prompt + initial))
+    stdscr.move(h - 1, input_x)
     stdscr.refresh()
     try:
-        raw = stdscr.getstr(h - 1, len(prompt), max(1, w - len(prompt) - 1))
+        raw = stdscr.getstr(h - 1, input_x, max(1, w - input_x - 1))
         return raw.decode(errors="replace").strip()
     finally:
         curses.noecho()
@@ -378,17 +383,23 @@ def _draw_skill_browser(
     right_x = left_w + 1
     right_w = max(10, w - right_x)
 
-    title = " Skills  ↑/↓ move  Space select  e edit  d/x delete  / search  r refresh  q back "
-    stdscr.attron(curses.A_REVERSE)
-    stdscr.addnstr(0, 0, title.ljust(w), w - 1)
-    stdscr.attroff(curses.A_REVERSE)
-    status = f" filter: {query or 'all'}   selected: {len(selected)}   total: {len(visible)} "
-    stdscr.addnstr(1, 0, _clip(status, w - 1), w - 1)
+    title = " AGENTCFG  /  SKILL WORKSPACE "
+    stdscr.attron(curses.A_BOLD | curses.color_pair(1))
+    stdscr.addnstr(0, 1, title, w - 2)
+    stdscr.attroff(curses.A_BOLD | curses.color_pair(1))
+    agent_count = max(0, len(_present_harnesses()) - 1)
+    status = (
+        f" {len(visible)} skills  ·  {agent_count} agents  ·  "
+        f"filter {query or 'all'}  ·  selected {len(selected)}"
+    )
+    stdscr.attron(curses.A_DIM)
+    stdscr.addnstr(1, 1, _clip(status, w - 2), w - 2)
+    stdscr.attroff(curses.A_DIM)
 
-    for y in range(2, h - 1):
+    for y in range(2, h - 2):
         stdscr.addch(y, left_w, curses.ACS_VLINE)
 
-    list_h = max(0, h - 4)
+    list_h = max(0, h - 5)
     for row in range(list_h):
         idx = top + row
         if idx >= len(visible):
@@ -397,9 +408,9 @@ def _draw_skill_browser(
         mark = "●" if skill.name in selected else " "
         line = f" {mark} {skill.name}"
         if idx == cursor:
-            stdscr.attron(curses.A_REVERSE)
-            stdscr.addnstr(2 + row, 0, _clip(line, left_w - 1).ljust(left_w), left_w)
-            stdscr.attroff(curses.A_REVERSE)
+            stdscr.attron(curses.A_BOLD | curses.color_pair(1))
+            stdscr.addnstr(2 + row, 0, _clip(" ›" + line[1:], left_w - 1), left_w - 1)
+            stdscr.attroff(curses.A_BOLD | curses.color_pair(1))
         else:
             stdscr.addnstr(2 + row, 0, _clip(line, left_w - 1), left_w - 1)
 
@@ -440,10 +451,16 @@ def _draw_skill_browser(
     else:
         stdscr.addnstr(3, right_x, "No skills match the current filter.", right_w - 1)
 
-    footer = message or "Space selects for deletion. e edits harness links. d/x removes selected/current."
-    stdscr.attron(curses.A_REVERSE)
-    stdscr.addnstr(h - 1, 0, _clip(footer, w - 1).ljust(w), w - 1)
-    stdscr.attroff(curses.A_REVERSE)
+    keys = "↑↓ move  space select  / search  i add  o organize  f fanout  u update  e links  d delete  q quit"
+    stdscr.attron(curses.A_DIM)
+    stdscr.addnstr(h - 2, 1, _clip(keys, w - 2), w - 2)
+    stdscr.attroff(curses.A_DIM)
+    if message:
+        stdscr.attron(curses.color_pair(3))
+        stdscr.addnstr(h - 1, 1, _clip(message, w - 2), w - 2)
+        stdscr.attroff(curses.color_pair(3))
+    else:
+        stdscr.addnstr(h - 1, 1, "? help  ·  r refresh  ·  * select all  ·  c clear", w - 2)
     stdscr.refresh()
 
 
@@ -452,9 +469,9 @@ def _show_delete_plan_curses(
 ) -> bool:
     stdscr.erase()
     h, w = stdscr.getmaxyx()
-    stdscr.attron(curses.A_REVERSE)
-    stdscr.addnstr(0, 0, " Delete plan ".ljust(w), w - 1)
-    stdscr.attroff(curses.A_REVERSE)
+    stdscr.attron(curses.A_BOLD | curses.color_pair(4))
+    stdscr.addnstr(0, 1, "DELETE PLAN", w - 2)
+    stdscr.attroff(curses.A_BOLD | curses.color_pair(4))
     actionable = [i for i in plan if i.verb in ("unlink", "store-remove")]
     y = 2
     for item in plan[: max(0, h - 5)]:
@@ -587,10 +604,10 @@ def _draw_skill_edit(
     left_w = max(30, min(46, w // 3))
     right_x = left_w + 1
     right_w = max(10, w - right_x)
-    title = " Edit skill harnesses  ↑/↓ move  Space toggle  s save  Esc back "
-    stdscr.attron(curses.A_REVERSE)
-    stdscr.addnstr(0, 0, title.ljust(w), w - 1)
-    stdscr.attroff(curses.A_REVERSE)
+    title = "EDIT SKILL LINKS  /  ↑↓ move · space toggle · s save · esc back"
+    stdscr.attron(curses.A_BOLD | curses.color_pair(1))
+    stdscr.addnstr(0, 1, _clip(title, w - 2), w - 2)
+    stdscr.attroff(curses.A_BOLD | curses.color_pair(1))
     stdscr.addnstr(1, 0, _clip(skill.name, w - 1), w - 1)
     for y in range(2, h - 1):
         stdscr.addch(y, left_w, curses.ACS_VLINE)
@@ -600,9 +617,9 @@ def _draw_skill_edit(
         line = f" {mark} {harness}"
         y = 3 + idx
         if idx == cursor:
-            stdscr.attron(curses.A_REVERSE)
-            stdscr.addnstr(y, 0, _clip(line, left_w - 1).ljust(left_w), left_w)
-            stdscr.attroff(curses.A_REVERSE)
+            stdscr.attron(curses.A_BOLD | curses.color_pair(1))
+            stdscr.addnstr(y, 0, _clip(" ›" + line[1:], left_w - 1), left_w - 1)
+            stdscr.attroff(curses.A_BOLD | curses.color_pair(1))
         else:
             stdscr.addnstr(y, 0, _clip(line, left_w - 1), left_w - 1)
 
@@ -633,9 +650,9 @@ def _draw_skill_edit(
             stdscr.addnstr(y, right_x, line, right_w - 1)
             y += 1
 
-    stdscr.attron(curses.A_REVERSE)
-    stdscr.addnstr((h - 1), 0, _clip(message, w - 1).ljust(w), w - 1)
-    stdscr.attroff(curses.A_REVERSE)
+    stdscr.attron(curses.color_pair(3))
+    stdscr.addnstr(h - 1, 1, _clip(message, w - 2), w - 2)
+    stdscr.attroff(curses.color_pair(3))
     stdscr.refresh()
 
 
@@ -694,9 +711,130 @@ def _delete_selected_curses(
     return f"Done: {res['done']}"
 
 
+def _show_manage_plan_curses(
+    stdscr: "curses._CursesWindow",
+    title: str,
+    plan: list[mng.ManageItem],
+    actionable_verbs: tuple[str, ...],
+) -> bool:
+    stdscr.erase()
+    h, w = stdscr.getmaxyx()
+    stdscr.attron(curses.A_BOLD | curses.color_pair(1))
+    stdscr.addnstr(0, 1, title.upper(), w - 2)
+    stdscr.attroff(curses.A_BOLD | curses.color_pair(1))
+    actionable = [item for item in plan if item.verb in actionable_verbs]
+    for y, item in enumerate(plan[: max(0, h - 4)], 2):
+        loc = f"{item.agent}/" if item.agent else ""
+        line = f"{item.verb:<12} {loc}{item.name}  {item.note}"
+        stdscr.addnstr(y, 2, _clip(line, w - 4), w - 4)
+    if len(plan) > h - 4:
+        stdscr.addnstr(h - 2, 2, f"… {len(plan) - (h - 4)} more", w - 4)
+    if not actionable:
+        _prompt_key(stdscr, "Nothing to apply. Press any key.")
+        return False
+    return _prompt_key(stdscr, f"Apply {len(actionable)} action(s)? [y/N] ") == "y"
+
+
+def _organize_curses(stdscr: "curses._CursesWindow") -> str:
+    plan = org.build_plan()
+    if not _show_manage_plan_curses(
+        stdscr, "Organize skills", plan, ("move-link", "link")
+    ):
+        return "Organize cancelled."
+    result = org.apply_plan(plan)
+    if result["errors"]:
+        return f"Organize finished with {len(result['errors'])} error(s)."
+    applied = result["applied"]
+    return f"Organized: {applied['move-link']} moved, {applied['link']} linked."
+
+
+def _add_curses(stdscr: "curses._CursesWindow") -> str:
+    raw = _prompt_text(stdscr, "Skill directory: ")
+    if not raw:
+        return "Add cancelled."
+    source = Path(raw).expanduser().resolve()
+    agents = [a for a in acm.KNOWN_AGENT_DIRS if (acm.home() / a).is_dir()]
+    plan = mng.plan_add(source, agents)
+    if any(item.verb == "error" for item in plan):
+        return plan[0].note
+    if not _show_manage_plan_curses(
+        stdscr, f"Add {source.name}", plan, ("store-copy", "link")
+    ):
+        return "Add cancelled."
+    result = mng.apply(plan, source=source)
+    return _manage_result_message("Added", result)
+
+
+def _fanout_curses(
+    stdscr: "curses._CursesWindow", names: set[str]
+) -> str:
+    if not names:
+        return "Select a skill to fan out."
+    agents = [a for a in acm.KNOWN_AGENT_DIRS if (acm.home() / a).is_dir()]
+    plan: list[mng.ManageItem] = []
+    for name in sorted(names):
+        plan.extend(mng.plan_fanout(name, agents))
+    if not _show_manage_plan_curses(stdscr, "Fan out", plan, ("link",)):
+        return "Fan out cancelled."
+    return _manage_result_message("Fan out complete", mng.apply(plan))
+
+
+def _manage_result_message(label: str, result: dict) -> str:
+    if result["errors"]:
+        return f"{label} with {len(result['errors'])} error(s)."
+    return f"{label}: {result['done']}"
+
+
+def _update_curses(stdscr: "curses._CursesWindow", names: set[str]) -> str:
+    label = ", ".join(sorted(names)) if names else "all global skills"
+    if _prompt_key(stdscr, f"Update {label}? [y/N] ") != "y":
+        return "Update cancelled."
+    curses.def_prog_mode()
+    curses.endwin()
+    try:
+        code = mng.run_update(sorted(names), global_only=True, yes=True)
+        input("\nPress enter to return to agentcfg…")
+    except FileNotFoundError as exc:
+        return str(exc)
+    finally:
+        curses.reset_prog_mode()
+        stdscr.refresh()
+    return "Skills updated." if code == 0 else f"Update exited with status {code}."
+
+
+def _show_help_curses(stdscr: "curses._CursesWindow") -> None:
+    lines = [
+        ("NAVIGATE", "↑/↓ or j/k move · / search · r refresh · q quit"),
+        ("SELECT", "space toggle · * select all visible · c clear"),
+        ("MANAGE", "i add directory · o organize store · f fan out"),
+        ("CHANGE", "u update selected/current · e edit harness links · d delete"),
+        ("SAFETY", "Plans are shown before filesystem changes are applied."),
+    ]
+    stdscr.erase()
+    h, w = stdscr.getmaxyx()
+    stdscr.attron(curses.A_BOLD | curses.color_pair(1))
+    stdscr.addnstr(0, 1, "AGENTCFG  /  KEYS", w - 2)
+    stdscr.attroff(curses.A_BOLD | curses.color_pair(1))
+    for idx, (label, detail) in enumerate(lines, 2):
+        if idx >= h - 1:
+            break
+        stdscr.attron(curses.A_BOLD)
+        stdscr.addnstr(idx, 2, label.ljust(10), 10)
+        stdscr.attroff(curses.A_BOLD)
+        stdscr.addnstr(idx, 14, _clip(detail, w - 16), w - 16)
+    _prompt_key(stdscr, "Press any key to return.")
+
+
 def _browse_delete_skills_curses(stdscr: "curses._CursesWindow") -> None:
     curses.curs_set(0)
     stdscr.keypad(True)
+    if curses.has_colors():
+        curses.start_color()
+        curses.use_default_colors()
+        curses.init_pair(1, curses.COLOR_CYAN, -1)
+        curses.init_pair(2, curses.COLOR_YELLOW, -1)
+        curses.init_pair(3, curses.COLOR_GREEN, -1)
+        curses.init_pair(4, curses.COLOR_RED, -1)
     skills = _skill_index()
     query = ""
     selected: set[str] = set()
@@ -711,7 +849,7 @@ def _browse_delete_skills_curses(stdscr: "curses._CursesWindow") -> None:
         else:
             cursor = 0
         h, _ = stdscr.getmaxyx()
-        list_h = max(1, h - 4)
+        list_h = max(1, h - 5)
         if cursor < top:
             top = cursor
         elif cursor >= top + list_h:
@@ -744,15 +882,35 @@ def _browse_delete_skills_curses(stdscr: "curses._CursesWindow") -> None:
         elif ch == ord("r"):
             skills = _skill_index()
             message = "Refreshed."
+        elif ch == ord("?"):
+            _show_help_curses(stdscr)
+        elif ch == ord("i"):
+            message = _add_curses(stdscr)
+            skills = _skill_index()
+        elif ch == ord("o"):
+            message = _organize_curses(stdscr)
+            skills = _skill_index()
         elif ch == ord("e") and visible:
             message = _edit_skill_curses(stdscr, visible[cursor])
             skills = _skill_index()
-        elif ch == ord("a"):
+        elif ch == ord("*"):
             selected.update(s.name for s in visible)
             message = f"Selected {len(visible)} visible skill(s)."
-        elif ch == ord("u"):
+        elif ch == ord("c"):
             selected.clear()
             message = "Selection cleared."
+        elif ch == ord("f"):
+            targets = set(selected)
+            if not targets and visible:
+                targets.add(visible[cursor].name)
+            message = _fanout_curses(stdscr, targets)
+            skills = _skill_index()
+        elif ch == ord("u"):
+            targets = set(selected)
+            if not targets and visible:
+                targets.add(visible[cursor].name)
+            message = _update_curses(stdscr, targets)
+            skills = _skill_index()
         elif ch in (ord("d"), ord("x")):
             targets = set(selected)
             if not targets and visible:
@@ -770,192 +928,9 @@ def browse_delete_skills() -> None:
         _browse_delete_skills_line()
 
 
-def show_detect() -> None:
-    reports = acm.scan_all()
-    _hr("=")
-    print("Agent config inventory")
-    _hr("=")
-    header = f"{'agent':<12} {'skills':>7} {'mcp':>5} {'plugins':>8} {'hooks':>6}"
-    print(header)
-    _hr()
-    for r in reports:
-        if not r.present:
-            print(f"{r.agent:<12} {'(absent)':>7}")
-            continue
-        print(
-            f"{r.agent:<12} {len(r.skills):>7} {len(r.mcp):>5} "
-            f"{len(r.plugins):>8} {len(r.hooks):>6}"
-        )
-    _pause()
-
-
-def show_organize() -> None:
-    plan = org.build_plan()
-    counts = org.plan_to_dict(plan)["counts"]
-    _hr("=")
-    print(f"Organize skills — store: {acm.skills_store()}")
-    _hr("=")
-    for verb, n in counts.items():
-        print(f"  {verb:<16} {n}")
-
-    actionable = [i for i in plan if i.verb in ("move-link", "link")]
-    conflicts = [i for i in plan if i.verb == "conflict"]
-    if actionable:
-        print(f"\nWould link {len(actionable)} scattered skill(s) into the store:")
-        for i in actionable[:40]:
-            print(f"  [{i.verb:<9}] {i.agent}/{i.name}")
-        if len(actionable) > 40:
-            print(f"  ... and {len(actionable) - 40} more")
-    if conflicts:
-        print(f"\n{len(conflicts)} conflict(s) will be SKIPPED (never overwritten):")
-        for i in conflicts[:20]:
-            print(f"  {i.agent}/{i.name}: {i.note}")
-
-    if not actionable:
-        print("\nNothing to organize.")
-        _pause()
-        return
-
-    if _confirm("\nApply these changes?"):
-        res = org.apply_plan(plan)
-        print(
-            f"Applied: {res['applied']['move-link']} moved+linked, "
-            f"{res['applied']['link']} linked."
-        )
-        for e in res["errors"]:
-            print(f"  error {e['agent']}/{e['name']}: {e['error']}")
-    else:
-        print("Cancelled.")
-    _pause()
-
-
-def _prompt_agents() -> list[str]:
-    present = [a for a in acm.KNOWN_AGENT_DIRS if (acm.home() / a).is_dir()]
-    print("\nAgents present: " + ", ".join(present))
-    try:
-        raw = input("Target agents (comma-separated, or 'all'): ").strip()
-    except EOFError:
-        return []
-    if not raw or raw == "all":
-        return present
-    return [a if a.startswith(".") else f".{a}" for a in raw.split(",")]
-
-
-def do_add() -> None:
-    _hr("=")
-    print("Add a skill to the store and link it into agents")
-    _hr("=")
-    try:
-        src = input("Path to skill directory (has SKILL.md): ").strip()
-    except EOFError:
-        return
-    if not src:
-        return
-    source = Path(src).expanduser().resolve()
-    agents = _prompt_agents()
-    plan = mng.plan_add(source, agents)
-    for i in plan:
-        loc = f"{i.agent}/" if i.agent else ""
-        print(f"  [{i.verb:<12}] {loc}{i.name}  {i.note}")
-    if any(i.verb == "error" for i in plan):
-        _pause()
-        return
-    if _confirm("\nApply?"):
-        res = mng.apply(plan, source=source)
-        print(f"Done: {res['done']}")
-        for e in res["errors"]:
-            print(f"  error {e['name']}: {e['error']}")
-    _pause()
-
-
-def do_delete() -> None:
-    _hr("=")
-    print("Delete a skill's links from agents")
-    _hr("=")
-    try:
-        name = input("Skill name: ").strip()
-    except EOFError:
-        return
-    if not name:
-        return
-    agents = _prompt_agents()
-    remove_store = _confirm("Also remove the canonical store copy?")
-    plan = mng.plan_delete(name, agents, remove_store=remove_store)
-    for i in plan:
-        loc = f"{i.agent}/" if i.agent else ""
-        print(f"  [{i.verb:<12}] {loc}{i.name}  {i.note}")
-    if _confirm("\nApply?"):
-        res = mng.apply(plan)
-        print(f"Done: {res['done']}")
-    _pause()
-
-
-def do_fanout() -> None:
-    _hr("=")
-    print("Fan out a store skill to agents")
-    _hr("=")
-    try:
-        name = input("Store skill name: ").strip()
-    except EOFError:
-        return
-    if not name:
-        return
-    agents = _prompt_agents()
-    plan = mng.plan_fanout(name, agents)
-    for i in plan:
-        loc = f"{i.agent}/" if i.agent else ""
-        print(f"  [{i.verb:<12}] {loc}{i.name}  {i.note}")
-    if any(i.verb == "error" for i in plan):
-        _pause()
-        return
-    if _confirm("\nApply?"):
-        res = mng.apply(plan)
-        print(f"Done: {res['done']}")
-    _pause()
-
-
-MENU = """
-============================================================
-  Herdr Agent Config Manager
-============================================================
-  1) Detect      — inventory across all agent dirs
-  2) Organize    — symlink scattered skills into the store
-  3) Add         — add a skill and link it into agents
-  4) Fan out     — link a store skill into more agents
-  5) Delete      — remove a skill's links from agents
-  6) Skills      — browse descriptions and delete interactively
-  q) Quit
-"""
-
-
-def main(start_skills: bool = False) -> int:
-    if start_skills:
-        browse_delete_skills()
-        return 0
-    print(f"store: {acm.skills_store()}   home: {acm.home()}")
-    while True:
-        print(MENU)
-        try:
-            choice = input("choose> ").strip().lower()
-        except EOFError:
-            print()
-            return 0
-        if choice in ("q", "quit", "exit"):
-            return 0
-        elif choice == "1":
-            show_detect()
-        elif choice == "2":
-            show_organize()
-        elif choice == "3":
-            do_add()
-        elif choice == "4":
-            do_fanout()
-        elif choice == "5":
-            do_delete()
-        elif choice == "6":
-            browse_delete_skills()
-        else:
-            print("Unknown choice.")
+def main() -> int:
+    browse_delete_skills()
+    return 0
 
 
 if __name__ == "__main__":

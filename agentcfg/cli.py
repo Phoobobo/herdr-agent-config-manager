@@ -188,6 +188,19 @@ def cmd_fanout(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_update(args: argparse.Namespace) -> int:
+    try:
+        return mng.run_update(
+            args.skills,
+            global_only=args.global_only,
+            project_only=args.project_only,
+            yes=args.yes,
+        )
+    except FileNotFoundError as exc:
+        print(f"agentcfg: {exc}", file=sys.stderr)
+        return 1
+
+
 def cmd_delete(args: argparse.Namespace) -> int:
     agents = _resolve_agents(args.agents)
     plan = mng.plan_delete(args.name, agents, remove_store=args.remove_store)
@@ -209,15 +222,19 @@ def cmd_delete(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_console(args: argparse.Namespace) -> int:
-    from .console import main as console_main
+def cmd_tui() -> int:
+    from .console import main as tui_main
 
-    return console_main(start_skills=args.skills)
+    return tui_main()
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="agentcfg", description=__doc__)
-    sub = parser.add_subparsers(dest="cmd", required=True)
+    parser = argparse.ArgumentParser(
+        prog="agentcfg",
+        description=__doc__,
+        epilog="Run agentcfg without a subcommand to open the interactive workspace.",
+    )
+    sub = parser.add_subparsers(dest="cmd")
 
     p_detect = sub.add_parser("detect", help="Scan agent config dirs")
     p_detect.add_argument("--json", action="store_true", help="Emit JSON report")
@@ -258,6 +275,25 @@ def main(argv: list[str] | None = None) -> int:
     p_fan.add_argument("--json", action="store_true", help="Emit JSON")
     p_fan.set_defaults(func=cmd_fanout)
 
+    p_update = sub.add_parser(
+        "update", aliases=["upgrade"], help="Update installed skills via npx skills"
+    )
+    p_update.add_argument("skills", nargs="*", help="Skill names (default: all)")
+    scope = p_update.add_mutually_exclusive_group()
+    scope.add_argument(
+        "-g", "--global", dest="global_only", action="store_true",
+        help="Update global skills only",
+    )
+    scope.add_argument(
+        "-p", "--project", dest="project_only", action="store_true",
+        help="Update project skills only",
+    )
+    p_update.add_argument(
+        "-y", "--yes", action="store_true",
+        help="Skip the upstream scope prompt",
+    )
+    p_update.set_defaults(func=cmd_update)
+
     p_del = sub.add_parser("delete", help="Remove a skill's links from agents")
     p_del.add_argument("name", help="Skill name")
     p_del.add_argument("--agents", help="Comma-separated agents or 'all'")
@@ -268,15 +304,9 @@ def main(argv: list[str] | None = None) -> int:
     p_del.add_argument("--json", action="store_true", help="Emit JSON")
     p_del.set_defaults(func=cmd_delete)
 
-    p_console = sub.add_parser("console", help="Open the interactive management console")
-    p_console.add_argument(
-        "--skills",
-        action="store_true",
-        help="Open directly into the interactive skills browser",
-    )
-    p_console.set_defaults(func=cmd_console)
-
     args = parser.parse_args(argv)
+    if args.cmd is None:
+        return cmd_tui()
     return args.func(args)
 
 
