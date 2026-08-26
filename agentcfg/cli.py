@@ -222,6 +222,73 @@ def cmd_delete(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_archive(args: argparse.Namespace) -> int:
+    if args.list:
+        archived = mng.list_archived()
+        if args.json:
+            json.dump({"skills": [path.name for path in archived]}, sys.stdout, indent=2)
+            sys.stdout.write("\n")
+        else:
+            if not archived:
+                print("No archived skills.")
+            for path in archived:
+                print(path.name)
+        return 0
+    if not args.name:
+        print("agentcfg archive: NAME is required unless --list is used", file=sys.stderr)
+        return 2
+
+    agents = _resolve_agents(args.agents)
+    plan = mng.plan_archive(args.name, agents)
+    if any(item.verb == "error" for item in plan):
+        if args.json:
+            json.dump({"plan": mng.plan_to_dict(plan)}, sys.stdout, indent=2, ensure_ascii=False)
+            sys.stdout.write("\n")
+        else:
+            _print_manage_plan(plan, f"Archive '{args.name}'", args.apply)
+        return 1
+    if args.json:
+        out = {"plan": mng.plan_to_dict(plan)}
+        if args.apply:
+            out["result"] = mng.apply(plan)
+        json.dump(out, sys.stdout, indent=2, ensure_ascii=False)
+        sys.stdout.write("\n")
+        return 0
+    _print_manage_plan(plan, f"Archive '{args.name}'", args.apply)
+    if args.apply:
+        res = mng.apply(plan)
+        print(f"\nDone: {res['done']}")
+        return 1 if res["errors"] else 0
+    print("\nDry-run only. Re-run with --apply to make changes.")
+    return 0
+
+
+def cmd_unarchive(args: argparse.Namespace) -> int:
+    agents = _resolve_agents(args.agents)
+    plan = mng.plan_unarchive(args.name, agents)
+    if any(item.verb == "error" for item in plan):
+        if args.json:
+            json.dump({"plan": mng.plan_to_dict(plan)}, sys.stdout, indent=2, ensure_ascii=False)
+            sys.stdout.write("\n")
+        else:
+            _print_manage_plan(plan, f"Unarchive '{args.name}'", args.apply)
+        return 1
+    if args.json:
+        out = {"plan": mng.plan_to_dict(plan)}
+        if args.apply:
+            out["result"] = mng.apply(plan)
+        json.dump(out, sys.stdout, indent=2, ensure_ascii=False)
+        sys.stdout.write("\n")
+        return 0
+    _print_manage_plan(plan, f"Unarchive '{args.name}'", args.apply)
+    if args.apply:
+        res = mng.apply(plan)
+        print(f"\nDone: {res['done']}")
+        return 1 if res["errors"] else 0
+    print("\nDry-run only. Re-run with --apply to make changes.")
+    return 0
+
+
 def cmd_tui() -> int:
     from .console import main as tui_main
 
@@ -303,6 +370,21 @@ def main(argv: list[str] | None = None) -> int:
     p_del.add_argument("--apply", action="store_true", help="Make changes")
     p_del.add_argument("--json", action="store_true", help="Emit JSON")
     p_del.set_defaults(func=cmd_delete)
+
+    p_archive = sub.add_parser("archive", help="Archive a store skill and unlink agents")
+    p_archive.add_argument("name", nargs="?", help="Skill name")
+    p_archive.add_argument("--list", action="store_true", help="List archived skills")
+    p_archive.add_argument("--agents", help="Comma-separated agents or 'all'")
+    p_archive.add_argument("--apply", action="store_true", help="Make changes")
+    p_archive.add_argument("--json", action="store_true", help="Emit JSON")
+    p_archive.set_defaults(func=cmd_archive)
+
+    p_unarchive = sub.add_parser("unarchive", help="Restore an archived skill and link agents")
+    p_unarchive.add_argument("name", help="Archived skill name")
+    p_unarchive.add_argument("--agents", help="Comma-separated agents or 'all'")
+    p_unarchive.add_argument("--apply", action="store_true", help="Make changes")
+    p_unarchive.add_argument("--json", action="store_true", help="Emit JSON")
+    p_unarchive.set_defaults(func=cmd_unarchive)
 
     args = parser.parse_args(argv)
     if args.cmd is None:

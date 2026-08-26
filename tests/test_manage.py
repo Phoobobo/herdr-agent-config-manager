@@ -112,6 +112,47 @@ class ManageTest(unittest.TestCase):
             (self.home / ".claude" / "skills" / "purge").exists()
         )
 
+    def test_archive_unlinks_managed_links_and_moves_store_copy(self) -> None:
+        _write_skill(self.mount / "skills", "sleeping", body="Z")
+        for agent in (".claude", ".codex"):
+            os.symlink(
+                self.mount / "skills" / "sleeping",
+                self.home / agent / "skills" / "sleeping",
+            )
+
+        plan = mng.plan_archive("sleeping", [".claude", ".codex"])
+        self.assertEqual(
+            [item.verb for item in plan], ["unlink", "unlink", "archive-move"]
+        )
+        self.assertEqual(mng.apply(plan)["errors"], [])
+        archived = self.mount / "skills-archived" / "sleeping"
+        self.assertTrue(archived.is_dir())
+        self.assertFalse((self.mount / "skills" / "sleeping").exists())
+        self.assertFalse((self.home / ".claude" / "skills" / "sleeping").exists())
+        self.assertEqual(mng.list_archived(), [archived])
+
+    def test_unarchive_moves_store_copy_and_reinstalls_links(self) -> None:
+        _write_skill(self.mount / "skills-archived", "awake", body="Z")
+
+        plan = mng.plan_unarchive("awake", [".claude", ".codex"])
+        self.assertEqual(
+            [item.verb for item in plan], ["unarchive-move", "link", "link"]
+        )
+        self.assertEqual(mng.apply(plan)["errors"], [])
+        store_copy = self.mount / "skills" / "awake"
+        self.assertTrue(store_copy.is_dir())
+        self.assertFalse((self.mount / "skills-archived" / "awake").exists())
+        for agent in (".claude", ".codex"):
+            self.assertEqual(
+                (self.home / agent / "skills" / "awake").resolve(), store_copy.resolve()
+            )
+
+    def test_archive_does_not_overwrite_an_existing_archive(self) -> None:
+        _write_skill(self.mount / "skills", "duplicate")
+        _write_skill(self.mount / "skills-archived", "duplicate")
+        plan = mng.plan_archive("duplicate", [".claude"])
+        self.assertEqual(plan[0].verb, "error")
+
     @mock.patch("agentcfg.manage.subprocess.run")
     @mock.patch("agentcfg.manage.shutil.which", return_value="/usr/bin/npx")
     def test_update_delegates_to_npx_skills_update(

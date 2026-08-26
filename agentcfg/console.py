@@ -451,7 +451,7 @@ def _draw_skill_browser(
     else:
         stdscr.addnstr(3, right_x, "No skills match the current filter.", right_w - 1)
 
-    keys = "↑↓ move  space select  / search  i add  o organize  f fanout  u update  e links  d delete  q quit"
+    keys = "↑↓ move  space select  / search  i add  a archive  A restore  f fanout  u update  e links  d delete  q quit"
     stdscr.attron(curses.A_DIM)
     stdscr.addnstr(h - 2, 1, _clip(keys, w - 2), w - 2)
     stdscr.attroff(curses.A_DIM)
@@ -765,6 +765,39 @@ def _add_curses(stdscr: "curses._CursesWindow") -> str:
     return _manage_result_message("Added", result)
 
 
+def _archive_curses(
+    stdscr: "curses._CursesWindow", names: set[str]
+) -> str:
+    if not names:
+        return "Select a skill to archive."
+    agents = [a for a in acm.KNOWN_AGENT_DIRS if (acm.home() / a).is_dir()]
+    plan: list[mng.ManageItem] = []
+    for name in sorted(names):
+        plan.extend(mng.plan_archive(name, agents))
+    if any(item.verb == "error" for item in plan):
+        return next(item.note for item in plan if item.verb == "error")
+    if not _show_manage_plan_curses(stdscr, "Archive", plan, ("unlink", "archive-move")):
+        return "Archive cancelled."
+    return _manage_result_message("Archived", mng.apply(plan))
+
+
+def _unarchive_curses(stdscr: "curses._CursesWindow") -> str:
+    archived = mng.list_archived()
+    if not archived:
+        return "No archived skills."
+    names = ", ".join(path.name for path in archived)
+    name = _prompt_text(stdscr, f"Restore ({names}): ")
+    if not name:
+        return "Restore cancelled."
+    agents = [a for a in acm.KNOWN_AGENT_DIRS if (acm.home() / a).is_dir()]
+    plan = mng.plan_unarchive(name, agents)
+    if any(item.verb == "error" for item in plan):
+        return next(item.note for item in plan if item.verb == "error")
+    if not _show_manage_plan_curses(stdscr, f"Restore {name}", plan, ("unarchive-move", "link")):
+        return "Restore cancelled."
+    return _manage_result_message("Restored", mng.apply(plan))
+
+
 def _fanout_curses(
     stdscr: "curses._CursesWindow", names: set[str]
 ) -> str:
@@ -807,6 +840,7 @@ def _show_help_curses(stdscr: "curses._CursesWindow") -> None:
         ("NAVIGATE", "↑/↓ or j/k move · / search · r refresh · q quit"),
         ("SELECT", "space toggle · * select all visible · c clear"),
         ("MANAGE", "i add directory · o organize store · f fan out"),
+        ("ARCHIVE", "a archive selected/current · A find and restore archived skill"),
         ("CHANGE", "u update selected/current · e edit harness links · d delete"),
         ("SAFETY", "Plans are shown before filesystem changes are applied."),
     ]
@@ -889,6 +923,16 @@ def _browse_delete_skills_curses(stdscr: "curses._CursesWindow") -> None:
             skills = _skill_index()
         elif ch == ord("o"):
             message = _organize_curses(stdscr)
+            skills = _skill_index()
+        elif ch == ord("a"):
+            targets = set(selected)
+            if not targets and visible:
+                targets.add(visible[cursor].name)
+            message = _archive_curses(stdscr, targets)
+            selected.difference_update(targets)
+            skills = _skill_index()
+        elif ch == ord("A"):
+            message = _unarchive_curses(stdscr)
             skills = _skill_index()
         elif ch == ord("e") and visible:
             message = _edit_skill_curses(stdscr, visible[cursor])

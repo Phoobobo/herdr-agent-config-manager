@@ -58,6 +58,11 @@ def skills_store(base: Path | None = None) -> Path:
     return mount_dir(base) / "skills"
 
 
+def archived_skills_store(base: Path | None = None) -> Path:
+    """Store for disabled canonical skills (default ~/.agents/skills-archived)."""
+    return mount_dir(base) / "skills-archived"
+
+
 # --------------------------------------------------------------------------- #
 # Data model
 # --------------------------------------------------------------------------- #

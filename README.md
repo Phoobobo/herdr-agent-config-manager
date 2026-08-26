@@ -87,7 +87,8 @@ agentcfg
 
 The bottom two rows always show the available keys. Main shortcuts: `↑/↓` move,
 `Space` select, `/` search, `i` add, `o` organize, `f` fan out, `u` update,
-`e` edit harness links, `d` delete, `?` help, and `q` quit. The interface uses
+`e` edit harness links, `a` archive, `A` find and restore an archived skill,
+`d` delete, `?` help, and `q` quit. The interface uses
 the terminal's default background rather than painting its own.
 
 ### Automation CLI
@@ -104,6 +105,9 @@ agentcfg fanout <name> --agents all --apply
 agentcfg update                         # same scope selection as npx skills update
 agentcfg update <name> --global --yes
 agentcfg delete <name> --agents .codex --apply
+agentcfg archive <name> --agents all --apply      # unlink and move to ~/.agents/skills-archived
+agentcfg archive --list                            # find archived skills
+agentcfg unarchive <name> --agents all --apply     # restore and reinstall links
 ```
 
 You can also run the same entrypoint in-place:
@@ -127,7 +131,10 @@ herdr plugin pane open --plugin com.herdr.agent-config-manager --entrypoint work
 ```
 
 Deletion unlinks managed agent symlinks only by default; real skill directories
-are skipped, and canonical store removal requires explicit confirmation.
+are skipped, and canonical store removal requires explicit confirmation. Archiving
+is similarly safe: it only unlinks managed symlinks, then moves the canonical copy
+to `~/.agents/skills-archived/`. `unarchive` moves it back and recreates selected
+agent links.
 
 `agentcfg update [skills...]` delegates to `npx skills update` and supports the
 same `--global`, `--project`, and `--yes` options (plus the `upgrade` alias).

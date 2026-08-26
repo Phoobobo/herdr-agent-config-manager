@@ -7,6 +7,8 @@
           preserved.
 - delete: remove a skill's symlinks from selected agents, and optionally the
           store copy itself.
+- archive: unlink managed agent copies and move the canonical copy aside.
+- unarchive: restore an archived copy and link it into selected agents.
 
 Filesystem operations support a dry-run plan; nothing changes unless apply=True.
 Only Herdr-owned symlinks are ever removed — a real (non-symlink) skill dir in
@@ -25,7 +27,8 @@ from typing import Any, Literal
 from . import inventory as acm
 
 ManageVerb = Literal[
-    "store-copy", "link", "unlink", "store-remove", "skip", "error"
+    "store-copy", "link", "unlink", "store-remove", "archive-move",
+    "unarchive-move", "skip", "error"
 ]
 
 
@@ -185,6 +188,73 @@ def plan_delete(
 
 
 # --------------------------------------------------------------------------- #
+# archive / unarchive
+# --------------------------------------------------------------------------- #
+
+
+def list_archived(base: Path | None = None) -> list[Path]:
+    """Return archived skill directories that still have a manifest."""
+    archive = acm.archived_skills_store(base)
+    if not archive.is_dir():
+        return []
+    try:
+        return sorted(
+            (path for path in archive.iterdir() if (path / "SKILL.md").is_file()),
+            key=lambda path: path.name.lower(),
+        )
+    except OSError:
+        return []
+
+
+def plan_archive(
+    name: str, agents: list[str], base: Path | None = None
+) -> list[ManageItem]:
+    base = base or acm.home()
+    store = acm.skills_store(base)
+    archive = acm.archived_skills_store(base)
+    source = store / name
+    destination = archive / name
+    if not source.is_dir() or source.is_symlink():
+        return [ManageItem("error", name, path=str(source), note="not in canonical store")]
+    if destination.exists() or destination.is_symlink():
+        return [ManageItem("error", name, path=str(destination), note="already archived")]
+
+    plan = plan_delete(name, agents, base=base)
+    plan.append(
+        ManageItem("archive-move", name, path=str(destination), note=f"move from {source}")
+    )
+    return plan
+
+
+def plan_unarchive(
+    name: str, agents: list[str], base: Path | None = None
+) -> list[ManageItem]:
+    base = base or acm.home()
+    archive = acm.archived_skills_store(base)
+    source = archive / name
+    destination = acm.skills_store(base) / name
+    if not source.is_dir() or source.is_symlink():
+        return [ManageItem("error", name, path=str(source), note="not archived")]
+    if destination.exists() or destination.is_symlink():
+        return [ManageItem("error", name, path=str(destination), note="already in canonical store")]
+
+    plan = [
+        ManageItem("unarchive-move", name, path=str(destination), note=f"restore from {source}")
+    ]
+    for agent in agents:
+        link = _agent_skill_link(base, agent, name)
+        if _is_link_into_store(link, acm.skills_store(base)):
+            plan.append(ManageItem("skip", name, agent, str(link), "already linked"))
+        elif link.exists() or link.is_symlink():
+            plan.append(
+                ManageItem("skip", name, agent, str(link), "exists (not our link)")
+            )
+        else:
+            plan.append(ManageItem("link", name, agent, str(link), "create symlink"))
+    return plan
+
+
+# --------------------------------------------------------------------------- #
 # apply
 # --------------------------------------------------------------------------- #
 
@@ -212,6 +282,16 @@ def apply(plan: list[ManageItem], source: Path | None = None) -> dict[str, Any]:
                 dst = Path(item.path)
                 if dst.is_dir() and not dst.is_symlink():
                     shutil.rmtree(dst)
+            elif item.verb == "archive-move":
+                dst = Path(item.path)
+                src = dst.parent.parent / "skills" / item.name
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(src), str(dst))
+            elif item.verb == "unarchive-move":
+                dst = Path(item.path)
+                src = dst.parent.parent / "skills-archived" / item.name
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(src), str(dst))
             else:  # skip / error / unknown
                 done[item.verb] = done.get(item.verb, 0) + 1
                 continue
