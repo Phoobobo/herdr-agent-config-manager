@@ -49,10 +49,10 @@ agentcfg update --global --yes
 agentcfg update <name> --global --yes
 agentcfg update --project --yes
 
-# Remove managed links; store removal is separately explicit
+# Delete managed links and the canonical store copy; retain the copy only when needed
 agentcfg delete <name> --agents all --json
 agentcfg delete <name> --agents all --apply --json
-agentcfg delete <name> --agents all --remove-store --apply --json
+agentcfg delete <name> --agents all --keep-store --apply --json
 
 # Disable a canonical skill without deleting it; list or restore it later
 agentcfg archive <name> --agents all --json
@@ -64,7 +64,8 @@ agentcfg unarchive <name> --agents all --apply --json
 ## Safety rules
 
 - Treat absent `--apply` as preview, not failure.
-- Do not use `--remove-store` unless the user asks to remove the canonical copy.
+- `delete` removes the canonical copy; use `--keep-store` only when the user
+  explicitly asks to retain it.
 - Archive keeps the skill under `~/.agents/skills-archived`; preview archive and
   unarchive plans before applying them.
 - Do not silently choose `keep-store` or `rename` for organize conflicts.

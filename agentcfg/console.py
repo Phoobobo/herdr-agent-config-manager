@@ -156,8 +156,8 @@ def _show_skill_preview(skill: SkillEntry) -> None:
         target = f" -> {_short_path(loc.link_target)}" if loc.link_target else ""
         print(f"  {loc.agent:<10} {_short_path(loc.path)}{target}{flag_text}")
     print(
-        "\nDelete safety: agent real dirs and builtin copies are skipped; "
-        "only store symlinks are unlinked unless you explicitly remove store copies."
+        "\nDelete safety: managed symlinks and the canonical store copy are deleted; "
+        "agent real dirs and builtin copies are skipped."
     )
 
 
@@ -178,13 +178,10 @@ def _delete_selected(skills: list[SkillEntry], selected: set[str]) -> None:
     if not chosen:
         print("Nothing selected.")
         return
-    remove_store = _confirm(
-        f"Also remove canonical store copies for {len(chosen)} selected skill(s)?"
-    )
     all_plan: list[mng.ManageItem] = []
     for skill in chosen:
         agents = sorted({loc.agent for loc in skill.locations})
-        all_plan.extend(mng.plan_delete(skill.name, agents, remove_store=remove_store))
+        all_plan.extend(mng.plan_delete(skill.name, agents))
 
     _hr("=")
     print("Delete plan")
@@ -695,14 +692,10 @@ def _delete_selected_curses(
     chosen = [s for s in skills if s.name in names]
     if not chosen:
         return "Nothing selected."
-    remove_store = _prompt_key(
-        stdscr,
-        f"Also remove canonical store copies for {len(chosen)} skill(s)? [y/N] ",
-    ) == "y"
     plan: list[mng.ManageItem] = []
     for skill in chosen:
         agents = sorted({loc.agent for loc in skill.locations})
-        plan.extend(mng.plan_delete(skill.name, agents, remove_store=remove_store))
+        plan.extend(mng.plan_delete(skill.name, agents))
     if not _show_delete_plan_curses(stdscr, plan):
         return "Cancelled."
     res = mng.apply(plan)

@@ -104,7 +104,7 @@ agentcfg add <skill-dir> --agents .claude,.codex --apply
 agentcfg fanout <name> --agents all --apply
 agentcfg update                         # same scope selection as npx skills update
 agentcfg update <name> --global --yes
-agentcfg delete <name> --agents .codex --apply
+agentcfg delete <name> --agents .codex --apply         # delete links and store copy
 agentcfg archive <name> --agents all --apply      # unlink and move to ~/.agents/skills-archived
 agentcfg archive --list                            # find archived skills
 agentcfg unarchive <name> --agents all --apply     # restore and reinstall links
@@ -130,11 +130,11 @@ herdr plugin action invoke com.herdr.agent-config-manager.update-global
 herdr plugin pane open --plugin com.herdr.agent-config-manager --entrypoint workspace
 ```
 
-Deletion unlinks managed agent symlinks only by default; real skill directories
-are skipped, and canonical store removal requires explicit confirmation. Archiving
-is similarly safe: it only unlinks managed symlinks, then moves the canonical copy
-to `~/.agents/skills-archived/`. `unarchive` moves it back and recreates selected
-agent links.
+Deletion removes managed agent symlinks and the canonical store copy by default;
+real skill directories are skipped. Use `--keep-store` only when the canonical
+copy must remain. Archiving is the reversible alternative: it unlinks managed
+symlinks, then moves the canonical copy to `~/.agents/skills-archived/`.
+`unarchive` moves it back and recreates selected agent links.
 
 `agentcfg update [skills...]` delegates to `npx skills update` and supports the
 same `--global`, `--project`, and `--yes` options (plus the `upgrade` alias).

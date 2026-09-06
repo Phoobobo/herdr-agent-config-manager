@@ -5,8 +5,7 @@
 - fanout: link an existing store skill into agents that don't have it yet.
 - update: delegate to `npx skills update` so upstream source/lock semantics are
           preserved.
-- delete: remove a skill's symlinks from selected agents, and optionally the
-          store copy itself.
+- delete: remove a skill's managed symlinks and canonical store copy.
 - archive: unlink managed agent copies and move the canonical copy aside.
 - unarchive: restore an archived copy and link it into selected agents.
 
@@ -155,7 +154,7 @@ def plan_delete(
     name: str,
     agents: list[str],
     base: Path | None = None,
-    remove_store: bool = False,
+    remove_store: bool = True,
 ) -> list[ManageItem]:
     base = base or acm.home()
     store = acm.skills_store(base)
@@ -219,7 +218,7 @@ def plan_archive(
     if destination.exists() or destination.is_symlink():
         return [ManageItem("error", name, path=str(destination), note="already archived")]
 
-    plan = plan_delete(name, agents, base=base)
+    plan = plan_delete(name, agents, base=base, remove_store=False)
     plan.append(
         ManageItem("archive-move", name, path=str(destination), note=f"move from {source}")
     )

@@ -361,11 +361,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_update.set_defaults(func=cmd_update)
 
-    p_del = sub.add_parser("delete", help="Remove a skill's links from agents")
+    p_del = sub.add_parser("delete", help="Delete a skill's managed links and store copy")
     p_del.add_argument("name", help="Skill name")
     p_del.add_argument("--agents", help="Comma-separated agents or 'all'")
     p_del.add_argument(
-        "--remove-store", action="store_true", help="Also delete the store copy"
+        "--keep-store", dest="remove_store", action="store_false", default=True,
+        help="Keep the canonical store copy (default: delete it)",
     )
     p_del.add_argument("--apply", action="store_true", help="Make changes")
     p_del.add_argument("--json", action="store_true", help="Emit JSON")

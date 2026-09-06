@@ -95,8 +95,8 @@ class ManageTest(unittest.TestCase):
         # Real dir preserved.
         self.assertTrue(real.is_dir())
         self.assertIn("REAL", (real / "SKILL.md").read_text())
-        # Store copy still there (remove_store defaulted False).
-        self.assertTrue((self.mount / "skills" / "gone").is_dir())
+        # Default deletion removes the canonical store copy too.
+        self.assertFalse((self.mount / "skills" / "gone").exists())
 
     def test_delete_with_remove_store(self) -> None:
         _write_skill(self.mount / "skills", "purge", body="Z")
